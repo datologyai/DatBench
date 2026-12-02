@@ -39,6 +39,9 @@ class TextGroundingTest(unittest.TestCase):
     def test_missing_box_scores_zero(self) -> None:
         self.assertEqual(_score("The text is near the top."), 0.0)
 
+    def test_missing_output_scores_zero(self) -> None:
+        self.assertEqual(_score(None), 0.0)
+
     def test_repeated_box_is_scored_at_its_last_mention(self) -> None:
         # The official extract_coordinates moves a repeated box to the end, so
         # the box mentioned last is scored even if it also appeared earlier.

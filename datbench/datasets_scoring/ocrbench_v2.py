@@ -961,6 +961,8 @@ def _extract_grounding_coordinates(text: str):
     # Official IoUscore_metric.extract_coordinates moves a repeated box to the
     # end of its list, so the box it returns is always the last valid match,
     # even when that box was also mentioned earlier.
+    if not isinstance(text, str):
+        return None
     last_coords = None
     for match in re.finditer(_COORDINATES_PATTERN, text):
         coords = [int(n) for n in match.groups()]
