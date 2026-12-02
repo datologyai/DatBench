@@ -841,35 +841,48 @@ def _extract_bounding_boxes_robust(predict_str: str) -> List[List]:
 
     try:
         data = ast.literal_eval(literal_candidate)
-        if isinstance(data, (list, tuple)):
-            for item in data:
-                if isinstance(item, (list, tuple)) and len(item) >= 5:
-                    x1, y1, x2, y2 = item[:4]
-                    text_content = item[4]
-                    try:
-                        x1, y1, x2, y2 = int(x1), int(y1), int(x2), int(y2)
-                        text_content = (
-                            str(text_content)
-                            .replace("\n", "")
-                            .strip()
-                            .strip('"')
-                            .strip("'")
-                        )
-                        if all(0 <= n <= 1000 for n in [x1, y1, x2, y2]):
-                            key = (x1, y1, x2, y2, text_content)
-                            if key not in seen:
-                                seen.add(key)
-                                results.append([x1, y1, x2, y2, text_content])
-                    except (TypeError, ValueError):
-                        continue
-    except (SyntaxError, TypeError, ValueError):
-        items = re.findall(r"[\[\(]\s*([^\[\]\(\)]*?)\s*[\]\)]", predict_str)
+    except Exception:
+        # Official catches everything too: long runs of unary operators or
+        # chained additions make the parser raise MemoryError/RecursionError.
+        data = None
+
+    if isinstance(data, (list, tuple)):
+        for item in data:
+            if isinstance(item, (list, tuple)) and len(item) >= 5:
+                x1, y1, x2, y2 = item[:4]
+                text_content = item[4]
+                try:
+                    # Official parses str(value), which drops float, bool and
+                    # inf coordinates instead of truncating them.
+                    x1, y1, x2, y2 = (int(str(v).strip()) for v in (x1, y1, x2, y2))
+                    text_content = (
+                        str(text_content)
+                        .replace("\n", "")
+                        .strip()
+                        .strip('"')
+                        .strip("'")
+                    )
+                    if all(0 <= n <= 1000 for n in [x1, y1, x2, y2]):
+                        key = (x1, y1, x2, y2, text_content)
+                        if key not in seen:
+                            seen.add(key)
+                            results.append([x1, y1, x2, y2, text_content])
+                except ValueError:
+                    continue
+
+    # Official never unwraps \boxed{}, so it reads a boxed answer with the
+    # regex below; do the same when the unwrapped literal yields no boxes.
+    if data is None or (boxed_match and not results):
+        # Once stripped, these captures equal official's
+        # [\[\(]\s*([^\[\]\(\)]*?)\s*[\]\)] without its cubic backtracking
+        # on long whitespace runs.
+        items = re.findall(r"[\[\(]([^\[\]\(\)]*)[\]\)]", predict_str)
         for item in items:
-            parts = item.split(",", 4)
+            parts = item.strip().split(",", 4)
             if len(parts) >= 5:
                 try:
                     x1, y1, x2, y2 = map(int, [p.strip() for p in parts[:4]])
-                    text = parts[4].strip().strip('"').strip("'")
+                    text = parts[4].replace("\n", "").strip().strip('"').strip("'")
                     if all(0 <= n <= 1000 for n in [x1, y1, x2, y2]):
                         key = (x1, y1, x2, y2, text)
                         if key not in seen:
