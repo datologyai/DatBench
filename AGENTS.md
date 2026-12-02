@@ -29,14 +29,18 @@ correctly.
 
 | What | Pin | Notes |
 |---|---|---|
-| `DatologyAI/DatBench` | `e0733bd399daf9230e8779407f20847c1d44ec65` | 9 configs, 43,512 rows |
-| `DatologyAI/DatBench-Full` | `ab78bde437b6c791d3108ca450b68375e5e0b4b0` | 9 configs, 151,750 rows; a superset of DatBench |
+| `DatologyAI/DatBench` | `16ddf253cda9ec1e83dc2e670e94af36201bcddf` | 9 configs, 43,512 rows |
+| `DatologyAI/DatBench-Full` | `32c676ec51d9ce6c40be6ee012dbd661fb5888cb` | 9 configs, 151,750 rows; a superset of DatBench |
 | `datbench` package | a commit or release tag of this repo | `__version__` 1.0.1; record the commit, not just the version string |
 | Python | 3.10 - 3.12 | 3.8/3.9 fail on syntax; 3.13 fails importing `latex2sympy2`'s antlr runtime |
 | `nltk` | `>=3.9.1,<3.10.3` | 3.10.3+ raises on long strings in `edit_distance` and aborts the whole `document` capability |
 
 The dataset `main` branch moves when fixes are published, so a run without `revision=` is not
 reproducible. Every row in DatBench also exists, identically, in DatBench-Full.
+
+Judge rubrics and reference answers change between revisions, so scores computed on different
+revisions are not comparable, even for the same model outputs. Re-score older outputs on the new
+revision before comparing them.
 
 ## 1. Install
 
@@ -62,7 +66,7 @@ from datasets import load_dataset
 from huggingface_hub import snapshot_download
 
 REPO = "DatologyAI/DatBench"
-REVISION = "e0733bd399daf9230e8779407f20847c1d44ec65"
+REVISION = "16ddf253cda9ec1e83dc2e670e94af36201bcddf"
 CAPABILITIES = ["chart", "counting", "document", "general", "grounding", "math", "scene", "spatial", "table"]
 
 def load_capability(capability: str):
@@ -135,18 +139,22 @@ Judge-mode rows at the pinned revision:
 | counting, document, grounding, scene, spatial | 0 | |
 
 `evaluator.create_judge_tasks(vlm_responses)` returns one `JudgeRequest(id, vlm_response,
-ground_truth, judge_prompt)` per judge-mode row. `judge_prompt` is the row's rubric; when the
-rubric ends with a two-line `Reason: / answer:` instruction it is rewritten to ask for a single
-boolean.
+ground_truth, judge_prompt)` per judge-mode row. `judge_prompt` is the row's rubric. Use it
+verbatim, and always the row's own rubric: rows of the same source can carry different rubrics.
 
-What the rubric does **not** give you:
+How the rubrics use the payload:
 
-- Placeholders such as `{question}`, `{correct_answer}`, `{model_answer}` and
-  `{overarching_question}` are never filled. `str.format` fails on several rubrics because they
-  contain literal JSON braces.
-- `ground_truth` is the single primary answer. VQA-v2 rubrics expect all human answers, which are
-  in `evaluator.samples_by_id[id].all_answers`.
-- The CharXiv descriptive rubrics have no verdict format of their own.
+- The rubrics refer to the payload fields of the [reference judge setup](#reference-judge-setup)
+  by name: `question`, `ground_truth`, `accepted_answers`, `model_response` and
+  `context.metadata`. Send the whole payload.
+- `ground_truth` is the single primary answer. `accepted_answers` lists every accepted form (for
+  VQA-v2, all human answers); both come from `evaluator.samples_by_id[id]`.
+- Some rubrics read `context.metadata`: the original answer options of AI2D items (an empty list
+  where a reworded question no longer has options), and the question printed inside the image of
+  image-only MathVerse items (`question_text`).
+- At this revision no rubric has unfilled placeholders or ends with a two-line `Reason: / answer:`
+  instruction. Earlier revisions had both; there `create_judge_tasks` rewrites the two-line
+  instruction into a request for a single boolean.
 
 ### Reference judge setup
 
@@ -232,7 +240,8 @@ Before trusting a capability score:
 
 - [ ] `report.summary["total_samples"] == len(evaluator.samples)`. Rows without a response are skipped silently.
 - [ ] `judge_missing_responses == 0` and `judge_unparsed_verdicts == 0` (judge capabilities).
-- [ ] The dataset revision and package commit are recorded with the score.
+- [ ] The dataset revision and package commit are recorded with the score, and no score is
+      compared with one from another dataset revision.
 - [ ] `nltk` is below 3.10.3 and `wordnet` loads (`document`).
 - [ ] Outputs had think blocks stripped.
 - [ ] Boxes and points are on the 0-1000 scale (`grounding`).
