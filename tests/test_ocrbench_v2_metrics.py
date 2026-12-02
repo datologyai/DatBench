@@ -127,5 +127,22 @@ class OCRBenchV2ComputeMetricsTest(unittest.TestCase):
         self.assertAlmostEqual(dataset_metrics["CN_Average"], 1.0 / len(CN_BUCKETS))
 
 
+class OCRBenchV2MissingOutputTest(unittest.TestCase):
+    def test_missing_output_scores_zero_for_every_task_type(self) -> None:
+        task_types = [t for buckets in (EN_BUCKETS, CN_BUCKETS) for types in buckets.values() for t in types]
+        for task_type in task_types:
+            sample = {
+                "type": task_type,
+                "answers": ["HELLO"],
+                "question": "Read the text.",
+                "bbox": [10, 10, 110, 60],
+                "bbox_list": [[10, 10, 110, 10, 110, 60, 10, 60]],
+                "content": ["HELLO"],
+            }
+            for model_output in (None, ""):
+                with self.subTest(task_type=task_type, model_output=model_output):
+                    self.assertEqual(ocrbench_v2.score_sample(sample, model_output)["score"], 0.0)
+
+
 if __name__ == "__main__":
     unittest.main()
