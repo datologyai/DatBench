@@ -38,7 +38,8 @@ def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
     ]
 
     if task_type in structured_output_tasks:
-        pred_answer = model_output
+        # Like extract_final_answer, treat a missing output as empty so it scores 0.
+        pred_answer = model_output if isinstance(model_output, str) else ""
     else:
         pred_answer = extract_final_answer(model_output)
 
