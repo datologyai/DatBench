@@ -158,7 +158,14 @@ def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
     #===============================================================
     # GROUP 9: Position/Grounding Tasks (IoU)
     #===============================================================
-    elif task_type in ["text grounding en", "VQA with position en"]:
+    elif task_type == "text grounding en":
+        # The reference box is stored as the four answer values; the official
+        # metric is the IoU against it.
+        coords = _extract_grounding_coordinates(pred_answer)
+        score = _calculate_iou(coords, answers) if coords else 0.0
+        scoring_method = "text_grounding_iou"
+
+    elif task_type == "VQA with position en":
         score = _vqa_with_position_evaluation(pred_answer, sample)
         scoring_method = "vqa_with_position"
 
@@ -676,6 +683,8 @@ def _vqa_with_position_evaluation(predict: str, sample: Dict[str, Any]) -> float
     """
     import ast
 
+    if not isinstance(predict, str):
+        return 0.0
     score_content = 0.0
     score_bbox = 0.0
 
@@ -1128,15 +1137,33 @@ def _try_parse_as_dict(text: str):
     return None
 
 
+# Pattern: (x1, y1, x2, y2) or [x1, y1, x2, y2]
+_COORDINATES_PATTERN = r'[\(\[]\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*[\)\]]'
+
+
+def _extract_grounding_coordinates(text: str):
+    """Extract the predicted text grounding box: the last (x1, y1, x2, y2) or
+    [x1, y1, x2, y2] in text with every value in 0-1000.
+    """
+    # Official IoUscore_metric.extract_coordinates moves a repeated box to the
+    # end of its list, so the box it returns is always the last valid match,
+    # even when that box was also mentioned earlier.
+    if not isinstance(text, str):
+        return None
+    last_coords = None
+    for match in re.finditer(_COORDINATES_PATTERN, text):
+        coords = [int(n) for n in match.groups()]
+        if all(0 <= n <= 1000 for n in coords):
+            last_coords = coords
+    return last_coords
+
+
 def _extract_coordinates(text: str):
     """Extract coordinates (x1, y1, x2, y2) from text.
 
 
     """
-    # Pattern: (x1, y1, x2, y2) or [x1, y1, x2, y2]
-    pattern = r'[\(\[]\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*,\s*(\d+)\s*[\)\]]'
-
-    matches = list(re.finditer(pattern, text))
+    matches = list(re.finditer(_COORDINATES_PATTERN, text))
     coords_list = []
     coords_set = set()
 
