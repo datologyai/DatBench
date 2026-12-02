@@ -66,6 +66,9 @@ class TextSpottingTest(unittest.TestCase):
     def test_unparseable_prediction_scores_zero(self) -> None:
         self.assertEqual(_score("I cannot read this image."), 0.0)
 
+    def test_missing_output_scores_zero(self) -> None:
+        self.assertEqual(ocrbench_v2.score_sample(SAMPLE, None)["score"], 0.0)
+
     def test_degenerate_outputs_score_zero_without_raising(self) -> None:
         for pred in [
             "-" * 6000,

@@ -829,6 +829,8 @@ def _extract_bounding_boxes_robust(predict_str: str) -> List[List]:
     keeps escaped quotes and leading spaces in the text and drops items whose
     text contains brackets or parentheses.
     """
+    if not isinstance(predict_str, str):
+        return []
     results = []
     seen = set()
 
