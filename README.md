@@ -38,9 +38,9 @@ vlm_responses = [
 judge_tasks = evaluator.create_judge_tasks(vlm_responses)
 
 def run_my_judge(task):
-    # task.judge_prompt is the rubric; task.vlm_response and task.ground_truth are
-    # the texts to compare. The sample's question and alternative references are
-    # available via evaluator.samples_by_id[task.id].question / .all_answers.
+    # task.judge_prompt is the rubric: send it verbatim, followed by the judge payload
+    # (question, references, extracted final answer, metadata) described in
+    # AGENTS.md, "Reference judge setup".
     # Return the judge's text, e.g. '{"answer": true}' or 'answer: false'
     return judge_output
 
@@ -82,8 +82,9 @@ Anything else (empty output, prose, rubric JSON without an `answer` key) is reco
 
 Notes on the judge prompts:
 
-- Prompts that end with a two-line `Reason: ... / answer: true or false` instruction are rewritten by `create_judge_tasks` to request a single boolean token, so a small `max_new_tokens` cannot truncate the verdict.
-- Some prompts contain `{question}`, `{correct_answer}` and `{model_answer}` placeholders. Fill them yourself, or supply the question, the reference answer(s) and the model answer alongside the prompt when calling your judge.
+- `judge_prompt` is the rubric for that sample. Use it verbatim, followed by the judge payload in [AGENTS.md](AGENTS.md#reference-judge-setup) (`question`, `ground_truth`, `accepted_answers`, `model_response`, `context.metadata`); the rubrics refer to these fields by name. A `JudgeRequest` carries only the rubric, the response and the primary answer, so build the full payload as AGENTS.md shows, with `model_response` set to the extracted final answer rather than the full reasoning.
+- Rubrics and reference answers change between dataset revisions. Scores computed on different revisions of DatBench or DatBench-Full are not comparable; pin `revision=` and report it with every score.
+- Revisions before `16ddf253cda9ec1e83dc2e670e94af36201bcddf` contain prompts with unfilled `{question}`-style placeholders, and prompts that end with a two-line `Reason: ... / answer: true or false` instruction, which `create_judge_tasks` rewrites to request a single boolean token.
 
 ## Dataset Information
 
