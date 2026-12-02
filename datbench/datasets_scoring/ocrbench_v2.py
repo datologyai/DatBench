@@ -683,6 +683,8 @@ def _vqa_with_position_evaluation(predict: str, sample: Dict[str, Any]) -> float
     """
     import ast
 
+    if not isinstance(predict, str):
+        return 0.0
     score_content = 0.0
     score_bbox = 0.0
 

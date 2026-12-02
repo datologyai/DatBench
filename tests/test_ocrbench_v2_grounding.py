@@ -71,6 +71,9 @@ class VqaWithPositionTest(unittest.TestCase):
         pred = '{"answer": "Walter", "bbox": "(300, 300, 400, 400)"}'
         self.assertEqual(_score(pred, self.SAMPLE), 0.5)
 
+    def test_missing_output_scores_zero(self) -> None:
+        self.assertEqual(_score(None, self.SAMPLE), 0.0)
+
 
 if __name__ == "__main__":
     unittest.main()
