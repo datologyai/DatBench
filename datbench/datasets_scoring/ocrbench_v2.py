@@ -4,6 +4,7 @@ Multi-task OCR benchmark with 40+ task types across 13 high-level categories.
 """
 
 import ast
+import functools
 import json
 import re
 from typing import Any, Dict, List
@@ -53,7 +54,7 @@ def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
     if task_type in [
         "APP agent en", "ASCII art classification en", "reasoning VQA en",
         "science QA en", "text recognition en", "document classification en",
-        "cognition VQA en", "diagram QA en", "fine-grained text recognition en"
+        "cognition VQA en", "diagram QA en"
     ]:
         if eval_method == "multiple choice":
             # Extract only alphabetic characters
@@ -181,6 +182,13 @@ def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
     # GROUP 11: Full-Page OCR
     #===============================================================
     elif task_type in ["full-page OCR en", "full-page OCR cn"]:
+        score = _full_page_ocr_evaluation(pred_answer, answers)
+        scoring_method = "full_page_ocr"
+
+    elif task_type == "fine-grained text recognition en":
+        # Official eval.py scores this with the page OCR metric against
+        # answers[0] (cal_per_metrics), not with the VQA substring match, under
+        # which a correct read of a multi-line crop scored 0.
         score = _full_page_ocr_evaluation(pred_answer, answers)
         scoring_method = "full_page_ocr"
 
@@ -906,6 +914,25 @@ def _extract_bounding_boxes_robust(predict_str: str) -> List[List]:
     return results
 
 
+@functools.lru_cache(maxsize=None)
+def _require_wordnet() -> None:
+    """Raise LookupError when the nltk wordnet corpus (needed by METEOR) is missing.
+
+    Only a successful lookup is cached, so a missing corpus keeps raising."""
+    import nltk
+
+    try:
+        nltk.data.find("corpora/wordnet")
+    except LookupError:
+        try:
+            nltk.data.find("corpora/wordnet.zip")
+        except LookupError:
+            raise LookupError(
+                "nltk wordnet corpus not found; OCRBench v2 page OCR scores need it for "
+                "METEOR. Install it with: python -m nltk.downloader wordnet"
+            ) from None
+
+
 def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
     """Full-page OCR: BLEU + METEOR + F1 + (1 - edit_dist) / 4."""
     if not answers:
@@ -939,11 +966,15 @@ def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
         except:
             bleu = 0.0
 
-        # METEOR
+        # METEOR needs the nltk wordnet corpus. A missing corpus used to be caught
+        # here and score METEOR as 0, lowering every page OCR score with no error.
+        _require_wordnet()
         try:
             from nltk.translate import meteor_score
             meteor = meteor_score.meteor_score([reference], hypothesis)
-        except:
+        except LookupError:
+            raise
+        except Exception:
             meteor = 0.0
 
         # F-measure on word sets
@@ -967,6 +998,8 @@ def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
 
         return max(0.0, min(1.0, score))
 
+    except LookupError:
+        raise
     except Exception:
         # Fallback to ANLS
         dist = _levenshtein_distance(pred, gt)

@@ -49,8 +49,8 @@ pip install "datbench @ git+https://github.com/datologyai/DatBench.git@<commit-o
 python -m nltk.downloader wordnet
 ```
 
-- `wordnet` is needed for METEOR in OCRBench v2 full-page OCR (`document`). If it cannot be loaded,
-  METEOR silently becomes 0 and `document` scores drop without an error. Some nltk versions also
+- `wordnet` is needed for METEOR in OCRBench v2 full-page OCR and fine-grained text recognition
+  (`document`). If it cannot be loaded, scoring those rows raises `LookupError`. Some nltk versions also
   refuse to read a data directory that is group- or world-writable. Check with
   `python -c "from nltk.corpus import wordnet; wordnet.synsets('test')"`.
 - `latex2sympy2` pins `antlr4-python3-runtime==4.7.2`, which conflicts with `omegaconf<2.4` /
