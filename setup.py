@@ -15,6 +15,9 @@ setup(
     url="https://github.com/datologyai/DatBench",
     packages=find_packages(),
     python_requires=">=3.8",
+    extras_require={
+        "extended": ["latex2sympy2-extended[antlr4_13_2]>=1.11.0,<1.12.0"],
+    },
     install_requires=[
         "datasets>=2.0.0",
         "pillow>=9.0.0",

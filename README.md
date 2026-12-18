@@ -3,6 +3,29 @@
 Official evaluation harness for DatBench, a high-fidelity vision-language benchmark with exact scoring implementations.
 
 
+## Optional MathVision parser in this fork
+
+The default installation and parser use `latex2sympy2`. To use an existing
+ANTLR 4.13.2 stack, install the extended extra in a separate environment,
+explicitly exclude the original parser and set the backend before importing
+DatBench. Python extras alone cannot remove a required dependency.
+
+```bash
+uv venv --python 3.12
+source .venv/bin/activate
+echo latex2sympy2 > "$VIRTUAL_ENV/datbench-excludes.txt"
+uv pip install --excludes "$VIRTUAL_ENV/datbench-excludes.txt" '.[extended]'
+export DATBENCH_LATEX_PARSER=extended
+python -c 'from datbench import DatBenchEvaluator'
+```
+
+This opt-in configuration deliberately omits the original parser listed in
+the package metadata. Dependency checkers may flag the missing requirement.
+Use the default environment for reproducing the original protocol. Report the
+parser used for each run. For example, the original 1.9.1 parser
+accepts `50\%` as one half but fails to parse `50%`. The extended 1.11.0
+parser accepts both forms. These differences can affect correctness.
+
 ## Quick Start
 
 ```python
