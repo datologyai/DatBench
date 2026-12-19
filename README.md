@@ -3,29 +3,6 @@
 Official evaluation harness for DatBench, a high-fidelity vision-language benchmark with exact scoring implementations.
 
 
-## Optional MathVision parser in this fork
-
-The default installation and parser use `latex2sympy2`. To use an existing
-ANTLR 4.13.2 stack, install the extended extra in a separate environment,
-explicitly exclude the original parser and set the backend before importing
-DatBench. Python extras alone cannot remove a required dependency.
-
-```bash
-uv venv --python 3.12
-source .venv/bin/activate
-echo latex2sympy2 > "$VIRTUAL_ENV/datbench-excludes.txt"
-uv pip install --excludes "$VIRTUAL_ENV/datbench-excludes.txt" '.[extended]'
-export DATBENCH_LATEX_PARSER=extended
-python -c 'from datbench import DatBenchEvaluator'
-```
-
-This opt-in configuration deliberately omits the original parser listed in
-the package metadata. Dependency checkers may flag the missing requirement.
-Use the default environment for reproducing the original protocol. Report the
-parser used for each run. For example, the original 1.9.1 parser
-accepts `50\%` as one half but fails to parse `50%`. The extended 1.11.0
-parser accepts both forms. These differences can affect correctness.
-
 ## Quick Start
 
 ```python
@@ -84,6 +61,40 @@ print(f"Per-dataset: {report.summary['dataset_metrics']}")
 # Save results
 report.save("results.json")
 ```
+
+## Optional MathVision parser
+
+MathVision uses `latex2sympy2` by default. Keep the default for reference
+runs and pin the parser version when reproducing a previous score.
+
+If your evaluation harness requires ANTLR 4.13.2, you can opt into
+`latex2sympy2-extended`. The two parsers require different ANTLR runtimes.
+Python extras only add dependencies, so installing `.[extended]` alone
+does not remove the original parser. From the repository root, use
+`uv` to exclude it explicitly in a fresh environment:
+
+```bash
+uv venv --python 3.12 .venv-extended
+source .venv-extended/bin/activate
+echo latex2sympy2 > "$VIRTUAL_ENV/datbench-excludes.txt"
+uv pip install --excludes "$VIRTUAL_ENV/datbench-excludes.txt" '.[extended]'
+export DATBENCH_LATEX_PARSER=extended
+python -c 'from datbench import DatBenchEvaluator'
+```
+
+Set `DATBENCH_LATEX_PARSER` before importing DatBench in each new process.
+The selector defaults to `original` and never falls back to another parser.
+The extended environment omits a declared requirement, so dependency
+checkers may report a missing `latex2sympy2` package.
+
+Record the parser and version with your results. For example, when
+comparing a prediction against `0.5`, MathVision scores these inputs as follows:
+
+| Prediction | latex2sympy2 1.9.1 | latex2sympy2-extended 1.11.0 |
+| --- | --- | --- |
+| `\frac{1}{2}` | Correct | Correct |
+| `50\%` | Correct | Correct |
+| `50%` | Incorrect | Correct |
 
 ## Judge-mode samples
 
