@@ -8,7 +8,45 @@ import functools
 import json
 import re
 from typing import Any, Dict, List
-from .evaluation_utils.erma_utils import extract_final_answer
+from zipfile import BadZipFile
+
+from .evaluation_utils.erma_utils import _PIPE_BOX_RE, _extract_last_boxed_answer, extract_final_answer
+
+BOX_OPENING = "\\boxed{"
+
+
+def _extract_full_answer(text: str) -> str:
+    """Keep line breaks inside the last complete answer, or the entire unboxed reply."""
+    pipe_boxes = _PIPE_BOX_RE.findall(text)
+    if pipe_boxes:
+        return pipe_boxes[-1].strip()
+    boxed = _extract_last_boxed_answer(text)
+    return boxed.strip() if boxed is not None else text
+
+
+def _remove_box_wrappers(text: str) -> str:
+    """Unwrap every LaTeX or pipe box without losing other page text.
+
+    An unclosed box (truncated output) only loses its opening.
+    """
+    text = _PIPE_BOX_RE.sub(r"\1", text)
+    parts = []
+    position = 0
+    while (start := text.find(BOX_OPENING, position)) != -1:
+        content_start = start + len(BOX_OPENING)
+        depth = 1
+        end = content_start
+        while end < len(text):
+            if text[end] == "\\":
+                end += 2
+                continue
+            depth += {"{": 1, "}": -1}.get(text[end], 0)
+            if depth == 0:
+                break
+            end += 1
+        parts += [text[position:start], text[content_start:end]]
+        position = end + 1
+    return "".join(parts) + text[position:]
 
 
 def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
@@ -38,9 +76,15 @@ def score_sample(sample: Dict[str, Any], model_output: str) -> Dict[str, Any]:
         "text spotting en",
     ]
 
-    if task_type in structured_output_tasks:
-        # Like extract_final_answer, treat a missing output as empty so it scores 0.
-        pred_answer = model_output if isinstance(model_output, str) else ""
+    if not isinstance(model_output, str):
+        pred_answer = ""
+    elif task_type in structured_output_tasks:
+        pred_answer = model_output
+    elif task_type == "fine-grained text recognition en":
+        pred_answer = _extract_full_answer(model_output)
+    elif task_type in ("full-page OCR en", "full-page OCR cn"):
+        # A page may contain several boxed paragraphs and unboxed lines.
+        pred_answer = _remove_box_wrappers(model_output)
     else:
         pred_answer = extract_final_answer(model_output)
 
@@ -916,21 +960,16 @@ def _extract_bounding_boxes_robust(predict_str: str) -> List[List]:
 
 @functools.lru_cache(maxsize=None)
 def _require_wordnet() -> None:
-    """Raise LookupError when the nltk wordnet corpus (needed by METEOR) is missing.
-
-    Only a successful lookup is cached, so a missing corpus keeps raising."""
-    import nltk
+    """Cache a successful load, not just the presence of a possibly broken zip."""
+    from nltk.corpus import wordnet
 
     try:
-        nltk.data.find("corpora/wordnet")
-    except LookupError:
-        try:
-            nltk.data.find("corpora/wordnet.zip")
-        except LookupError:
-            raise LookupError(
-                "nltk wordnet corpus not found; OCRBench v2 page OCR scores need it for "
-                "METEOR. Install it with: python -m nltk.downloader wordnet"
-            ) from None
+        wordnet.ensure_loaded()
+    except (LookupError, BadZipFile, OSError) as exc:
+        raise LookupError(
+            "Cannot load nltk wordnet for OCRBench v2 METEOR. "
+            "Install or repair it with: python -m nltk.downloader -f wordnet"
+        ) from exc
 
 
 def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
@@ -938,6 +977,8 @@ def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
     if not answers:
         return 0.0
 
+    # Corpus setup failures must not be converted to an ANLS score.
+    _require_wordnet()
     gt = answers[0] if isinstance(answers, list) else answers
     pred = predict.strip()
     gt = gt.strip()
@@ -966,9 +1007,7 @@ def _full_page_ocr_evaluation(predict: str, answers: List[str]) -> float:
         except:
             bleu = 0.0
 
-        # METEOR needs the nltk wordnet corpus. A missing corpus used to be caught
-        # here and score METEOR as 0, lowering every page OCR score with no error.
-        _require_wordnet()
+        # METEOR
         try:
             from nltk.translate import meteor_score
             meteor = meteor_score.meteor_score([reference], hypothesis)
