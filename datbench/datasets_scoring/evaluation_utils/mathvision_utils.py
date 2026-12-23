@@ -6,10 +6,25 @@ Adapted from lmms-eval MathVision task.
 
 from __future__ import annotations
 
+import os
 import re
 from typing import List, Dict
 
-from latex2sympy2 import latex2sympy
+
+def _load_latex_parser():
+    """Select the MathVision parser once, before scoring any examples."""
+    backend = os.environ.get("DATBENCH_LATEX_PARSER", "original")
+    if backend == "original":
+        from latex2sympy2 import latex2sympy
+    elif backend == "extended":
+        from latex2sympy2_extended import latex2sympy
+    else:
+        raise ValueError("DATBENCH_LATEX_PARSER must be 'original' or 'extended'")
+    return latex2sympy
+
+
+latex2sympy = _load_latex_parser()
+
 
 # Helpers from lmms-eval eval_utils.py
 

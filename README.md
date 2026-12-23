@@ -62,6 +62,40 @@ print(f"Per-dataset: {report.summary['dataset_metrics']}")
 report.save("results.json")
 ```
 
+## Optional MathVision parser
+
+MathVision uses `latex2sympy2` by default. Keep the default for reference
+runs and pin the parser version when reproducing a previous score.
+
+If your evaluation harness requires ANTLR 4.13.2, you can opt into
+`latex2sympy2-extended`. The two parsers require different ANTLR runtimes.
+Python extras only add dependencies, so installing `.[extended]` alone
+does not remove the original parser. From the repository root, use
+`uv` to exclude it explicitly in a fresh environment:
+
+```bash
+uv venv --python 3.12 .venv-extended
+source .venv-extended/bin/activate
+echo latex2sympy2 > "$VIRTUAL_ENV/datbench-excludes.txt"
+uv pip install --excludes "$VIRTUAL_ENV/datbench-excludes.txt" '.[extended]'
+export DATBENCH_LATEX_PARSER=extended
+python -c 'from datbench import DatBenchEvaluator'
+```
+
+Set `DATBENCH_LATEX_PARSER` before importing DatBench in each new process.
+The selector defaults to `original` and never falls back to another parser.
+The extended environment omits a declared requirement, so dependency
+checkers may report a missing `latex2sympy2` package.
+
+Record the parser and version with your results. For example, when
+comparing a prediction against `0.5`, MathVision scores these inputs as follows:
+
+| Prediction | latex2sympy2 1.9.1 | latex2sympy2-extended 1.11.0 |
+| --- | --- | --- |
+| `\frac{1}{2}` | Correct | Correct |
+| `50\%` | Correct | Correct |
+| `50%` | Incorrect | Correct |
+
 ## Judge-mode samples
 
 Every sample has an `eval_mode`:
